@@ -1,59 +1,90 @@
-# Overview
-This repository contains a React frontend, and an Express backend that the frontend connects to.
+# DevOps Code Challenge 1 — Full-Stack AWS ECS Fargate & Jenkins CI/CD
 
-# Objective
-Deploy the frontend and backend to somewhere publicly accessible over the internet. The AWS Free Tier should be more than sufficient to run this project, but you may use any platform and tooling you'd like for your solution.
+Automated end-to-end deployment of a React frontend (`frontend-app`) and Express backend (`backend-app`) on **AWS ECS Fargate** in `us-east-2`, provisioned with **Terraform** and deployed via a 5-stage **Jenkins** CI/CD pipeline.
 
-Fork this repo as a base. You may change any code in this repository to suit the infrastructure you build in this code challenge.
+---
 
-# Submission
-1. A github repo that has been forked from this repo with all your code.
-2. Modify this README file with instructions for:
-* Any tools needed to deploy your infrastructure
-* All the steps needed to repeat your deployment process
-* URLs to the your deployed frontend.
+## Public Endpoints & AWS Architecture (`us-east-2`)
 
-# Evaluation
-You will be evaluated on the ease to replicate your infrastructure. This is a combination of quality of the instructions, as well as any scripts to automate the overall setup process.
+* **Live Application (ALB DNS):** `http://devops-challenge1-alb-1111223980.us-east-2.elb.amazonaws.com`
+* **Jenkins Master Portal:** `http://3.133.123.121:8080`
+* **ECS Cluster:** `devops-challenge1-cluster` (Fargate launch type)
+* **ECS Services:**
+  * `devops-challenge1-frontend-service` (Task Definition: `devops-challenge1-frontend`)
+  * `devops-challenge1-backend-service` (Task Definition: `devops-challenge1-backend`)
+* **ECR Repositories:** `frontend-app`, `backend-app` (`693142839621.dkr.ecr.us-east-2.amazonaws.com`)
 
-# Setup your environment
-Install nodejs. Binaries and installers can be found on nodejs.org.
-https://nodejs.org/en/download/
+---
 
-For macOS or Linux, Nodejs can usually be found in your preferred package manager.
-https://nodejs.org/en/download/package-manager/
+## 1. Local Setup & Container Validation
 
-Depending on the Linux distribution, the Node Package Manager `npm` may need to be installed separately.
+1. **Run Backend Locally:**
+   ```bash
+   cd backend
+   npm ci
+   npm start
+   ```
 
-# Running the project
-The backend and the frontend will need to run on separate processes. The backend should be started first.
+2. **Run Frontend Locally:**
+   ```bash
+   cd frontend
+   npm ci
+   npm start
+   ```
+
+3. **Build & Test Containers:**
+   ```bash
+   docker build -t backend-app ./backend
+   docker build -t frontend-app ./frontend
+   ```
+
+---
+
+## 2. Infrastructure Provisioning (Terraform)
+
+Navigate to the `terraform` directory and provision the VPC, public/private subnets, NAT Gateway, Security Groups, Application Load Balancer, ECR repositories, ECS Fargate cluster/services, Auto Scaling policies, and Jenkins EC2 instance:
+
+```bash
+cd terraform
+terraform init
+terraform plan
+terraform apply -auto-approve
 ```
-cd backend
-npm ci
-npm start
+
+---
+
+## 3. Jenkins CI/CD Pipeline Setup
+
+1. **Server Setup (`3.133.123.121`):** Installed Java 21, Docker Engine, AWS CLI v2, and `jenkins.service` on Ubuntu EC2.
+2. **Global Credentials:**
+   * `github-pat` — GitHub username and Personal Access Token (`repo` scope) for private repository checkout.
+   * `AWS_ACCESS_KEY_ID` & `AWS_SECRET_ACCESS_KEY` — IAM credentials (`W5D1-terraform-admin`) for ECR pushes and ECS updates.
+3. **Pipeline Job (`devops-challenge1-pipeline`):** Configured as **Pipeline script from SCM** targeting `https://github.com/maxmagnac/devops-code-challenge1.git` (`*/main`, script path `Jenkinsfile`).
+4. **5-Stage `Jenkinsfile` Workflow:**
+   1. **Checkout code** — Pulls latest commit from `main`.
+   2. **Build Docker images** — Builds `backend-app` and `frontend-app` tagged with `${BUILD_NUMBER}` and `latest`.
+   3. **Push images to ECR** — Authenticates via `aws ecr get-login-password` and pushes images to `us-east-2` ECR.
+   4. **Register new ECS task definitions** — Clones active task definitions, updates container image URIs, and registers new revisions.
+   5. **Update ECS services** — Forces rolling Fargate deployments and waits for service stability (`aws ecs wait services-stable`).
+
+---
+
+## 4. Load Testing & Auto Scaling Results
+
+* **Tool:** `siege`
+* **Command Executed:**
+  ```bash
+  siege -c 250 -t 2M [http://devops-challenge1-alb-1111223980.us-east-2.elb.amazonaws.com/](http://devops-challenge1-alb-1111223980.us-east-2.elb.amazonaws.com/)
+  ```
+* **Observed Behavior:**
+  * Sustained 250 concurrent users for 2 minutes against the frontend ALB endpoint.
+  * Frontend ECS service CPU utilization spiked under load, triggering Target Tracking Auto Scaling to launch additional Fargate tasks and maintain `200 OK` availability, followed by scale-in once traffic subsided.
+  * Scaling screenshots and `siege` summary logs are stored in `final/artifacts/`.
+
+---
+
+## 5. Endpoint Verification
+
+```bash
+curl -i [http://devops-challenge1-alb-1111223980.us-east-2.elb.amazonaws.com](http://devops-challenge1-alb-1111223980.us-east-2.elb.amazonaws.com)
 ```
-The backend should response to a GET request on `localhost:8080`.
-
-With the backend started, the frontend can be started.
-```
-cd frontend
-npm ci
-npm start
-```
-The frontend can be accessed at `localhost:3000`. If the frontend successfully connects to the backend, a message saying "SUCCESS" followed by a guid should be displayed on the screen.  If the connection failed, an error message will be displayed on the screen.
-
-# Configuration
-The frontend has a configuration file at `frontend/src/config.js` that defines the URL to call the backend. This URL is used on `frontend/src/App.js#12`, where the front end will make the GET call during the initial load of the page.
-
-The backend has a configuration file at `backend/config.js` that defines the host that the frontend will be calling from. This URL is used in the `Access-Control-Allow-Origin` CORS header, read in `backend/index.js#14`
-
-# Optional Extras
-The core requirement for this challenge is to get the provided application up and running for consumption over the public internet. That being said, there are some opportunities in this code challenge to demonstrate your skill sets that are above and beyond the core requirement.
-
-A few examples of extras for this coding challenge:
-1. Dockerizing the application
-2. Scripts to set up the infrastructure
-3. Providing a pipeline for the application deployment
-4. Running the application in a serverless environment
-
-This is not an exhaustive list of extra features that could be added to this code challenge. At the end of the day, this section is for you to demonstrate any skills you want to show that’s not captured in the core requirement.

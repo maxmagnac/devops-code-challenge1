@@ -1,0 +1,16 @@
+Project: DevOps Code Challenge 1 - Final Submission
+GitHub Repository (Private): https://github.com/maxmagnac/devops-code-challenge1
+Collaborator Access: [Grader GitHub username added under Settings -> Collaborators]
+
+Jenkins URL: http://3.133.123.121:8080/
+Jenkins Username: <YOUR_JENKINS_USERNAME>
+Jenkins Password: <YOUR_JENKINS_PASSWORD>
+
+Live Frontend ALB URL: http://devops-challenge1-alb-1111223980.us-east-2.elb.amazonaws.com/
+AWS Region: us-east-2
+ECS Cluster: devops-challenge1-cluster
+
+Verification Notes:
+- 5-stage Jenkinsfile CI/CD pipeline builds Docker images, pushes to ECR, registers new ECS task definitions, and updates ECS Fargate services.
+- Load test executed via: siege -c 250 -t 2M http://devops-challenge1-alb-1111223980.us-east-2.elb.amazonaws.com/
+- Scaling and pipeline screenshots saved in final/artifacts/
